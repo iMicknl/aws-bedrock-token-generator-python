@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `get_token_provider()` returns a reusable function that signs a new token on each call. It accepts an optional `profile` and uses the region of that profile if no region is set
 
+### Changed
+- `provide_token()` reuses credentials that refresh themselves for up to 5 minutes, instead of resolving them on every call. Static credentials are still resolved on every call
+
 ### Fixed
 - A token could be signed with a mix of old and new credentials when they were refreshed while signing
 

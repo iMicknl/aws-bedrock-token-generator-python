@@ -1,9 +1,15 @@
 """Resolves AWS credentials once and reuses them while botocore can keep them current."""
 
+import os
 import threading
-from typing import Callable, Optional
+import time
+from typing import Callable, Optional, Tuple
 
 from botocore.credentials import Credentials, RefreshableCredentials
+
+# provide_token() resolves credentials again after this many seconds. This limits how much of
+# their lifetime is already used when they sign a token, and picks up edits to the AWS config file.
+MAX_AGE_SECONDS = 300
 
 
 class CredentialResolver:
@@ -45,3 +51,34 @@ class CredentialResolver:
             self._kept = credentials
         elif credentials is not None:
             self._static = True
+
+
+class DefaultCredentialResolver:
+    """
+    Reuses credentials from the default chain for a few minutes, or until an AWS environment
+    variable changes.
+    """
+
+    def __init__(
+        self,
+        load: Callable[[], Optional[Credentials]],
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._load = load
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._current: Optional[Tuple[Tuple[Tuple[str, str], ...], float, CredentialResolver]]
+        self._current = None
+
+    def resolve(self) -> Optional[Credentials]:
+        # Any AWS_ variable can change which credentials the default chain gives, and botocore
+        # adds new ones over time. Comparing all of them avoids a list that has to be kept current.
+        environment = tuple(
+            sorted(item for item in os.environ.items() if item[0].startswith("AWS_"))
+        )
+        now = self._clock()
+        with self._lock:
+            current = self._current
+            if current is None or current[0] != environment or now - current[1] >= MAX_AGE_SECONDS:
+                current = self._current = (environment, now, CredentialResolver(self._load))
+        return current[2].resolve()

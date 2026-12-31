@@ -17,7 +17,7 @@ from typing import Callable, Optional
 from botocore.credentials import CredentialProvider, Credentials
 from botocore.session import Session
 
-from ._credentials import CredentialResolver
+from ._credentials import CredentialResolver, DefaultCredentialResolver
 from .token_generator import (TOKEN_DURATION, BedrockTokenGenerator,
                               _generate_token)
 
@@ -25,6 +25,8 @@ __version__ = "1.1.0"
 __author__ = "Amazon Web Services"
 __email__ = "aws-bedrock-token-generator@amazon.com"
 __all__ = ["BedrockTokenGenerator", "get_token_provider", "provide_token"]
+
+_default_credentials = DefaultCredentialResolver(lambda: Session().get_credentials())
 
 
 def _require_region(region: Optional[str]) -> str:
@@ -124,8 +126,8 @@ def provide_token(
     """
     Generate a short-lived AWS Bedrock bearer token.
 
-    Each call also resolves credentials again. To create tokens for many requests, use
-    `get_token_provider()`.
+    Each call signs a new token. Credentials from the default chain that refresh themselves are
+    reused for up to 5 minutes, unless an AWS environment variable changes.
 
     Args:
         region: AWS region to use. If not provided, falls back to the `AWS_REGION` environment variable.
@@ -145,5 +147,5 @@ def provide_token(
     if aws_credentials_provider:
         credentials = aws_credentials_provider.load()
     else:
-        credentials = Session().get_credentials()
+        credentials = _default_credentials.resolve()
     return _sign(credentials, region, expiry)
