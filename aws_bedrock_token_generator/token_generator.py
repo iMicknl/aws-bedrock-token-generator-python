@@ -31,6 +31,11 @@ def _generate_token(credentials: Credentials, region: str, expires: int) -> str:
     Returns:
         A base64-encoded bearer token string.
     """
+    # Sign with one consistent snapshot. Otherwise another thread can refresh the credentials
+    # between the signer's separate reads of the access key, secret key and session token.
+    if isinstance(credentials, Credentials):
+        credentials = credentials.get_frozen_credentials()
+
     request = AWSRequest(
         method="POST",
         url=DEFAULT_URL,
