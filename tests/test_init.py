@@ -34,7 +34,7 @@ class TestInitModule(unittest.TestCase):
     def test_module_exports(self) -> None:
         """Test that the module exports the expected symbols."""
         # Test __all__ exports
-        expected_exports = ["BedrockTokenGenerator", "provide_token"]
+        expected_exports = ["BedrockTokenGenerator", "get_token_provider", "provide_token"]
         self.assertEqual(aws_bedrock_token_generator.__all__, expected_exports)
 
         # Test that symbols are actually available

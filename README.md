@@ -23,6 +23,13 @@ cd aws-bedrock-token-generator-python
 pip install -e .
 ```
 
+## Which function should I use?
+
+- `provide_token()` returns one token. Use it in scripts and for one-off calls.
+- `get_token_provider()` returns a function that gives you a new token each time you call it. Use it in applications that make many requests. Create it once and reuse it. See [Applications and long-running processes](#applications-and-long-running-processes).
+
+If your SDK can sign requests with AWS credentials itself, use that instead of a token. For example, the OpenAI SDK has a built-in Amazon Bedrock provider.
+
 ## Quick Start
 
 ### Basic Usage
@@ -68,6 +75,41 @@ bearer_token = provide_token(
 )
 print(f"Bearer Token: {bearer_token}")
 ```
+
+### Applications and long-running processes
+
+A token stops working when the AWS credentials that signed it expire, which is often within an hour and before the token's own expiry. Don't create a token once and keep it. Create one token provider, and get a new token for every request:
+
+```python
+import requests
+from aws_bedrock_token_generator import get_token_provider
+
+token_provider = get_token_provider(region="us-east-1")  # create once
+session = requests.Session()  # reuse, so connections stay open
+
+def converse(model_id, text):
+    return session.post(
+        f"https://bedrock-runtime.us-east-1.amazonaws.com/model/{model_id}/converse",
+        headers={"Authorization": f"Bearer {token_provider()}"},  # new token for every request
+        json={"messages": [{"role": "user", "content": [{"text": text}]}]},
+    )
+```
+
+`get_token_provider()` resolves credentials once and lets botocore refresh them. Each call signs a new token locally, without a network request (unless the credentials are due for a refresh). The provider is thread-safe.
+
+Use each token straight away and don't store it. The provider reuses credentials until botocore refreshes them, so a token can stop working a few minutes after it was created.
+
+In async code, use `await asyncio.to_thread(token_provider)`, so that resolving or refreshing credentials doesn't block the event loop.
+
+To use a specific AWS profile:
+
+```python
+token_provider = get_token_provider(profile="my-profile")  # credentials and region from the profile
+```
+
+The region is taken from the `region` argument, then `AWS_REGION`, `AWS_DEFAULT_REGION`, and the region of the profile. It must match the region of the endpoint you call.
+
+Temporary credentials that you set yourself in environment variables or the credentials file cannot be refreshed by botocore. Replace them before they expire.
 
 ## Token Format
 
